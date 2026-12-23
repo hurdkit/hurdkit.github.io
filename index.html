@@ -1,0 +1,97 @@
+<html>
+<h1>hurdkit</h1>
+<p>
+Download QCOW2.xz image (v0.0.1; ~315MB): <a href="magnet:?xt=urn:btih:f0a3647629fbd11b7ec2ca9b1cbb521a4f85086d&dn=hurdkit-release.qcow2.xz&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce&tr=udp%3A%2F%2Fopen.demonii.com%3A1337%2Fannounce">magnet link</a>
+</p>
+<p>
+This is an experimental image of Debian GNU/Hurd targeting qemu-kvm with virtio.
+</p>
+<hr/>
+
+
+<h2>Running</h2>
+
+<h3>Quickstart</h3>
+<pre>
+<code>
+# Extract to hurdkit-release.qcow2
+xz -dk hurdkit-release.qcow2.xz
+
+# Snapshot clone.
+qemu-img create -f qcow2 -b hurdkit-release.qcow2 -F qcow2 snapshot.qcow2
+
+# Run
+export SSH_PORT=12345
+export HOSTSHARE_PATH=/tmp/hk-share
+mkdir /tmp/hk-share
+qemu-system-x86_64 \
+	-enable-kvm \
+	-smp 1 \
+	-m 512M \
+	-drive "file=snapshot.qcow2,if=none,id=hd0,format=qcow2,cache=writeback" \
+	-device "virtio-blk-pci,drive=hd0,addr=0x5" \
+	-netdev "user,id=net0,hostfwd=tcp:127.0.0.1:$SSH_PORT-:22" \
+	-device "virtio-net-pci,netdev=net0,addr=0x6" \
+	-fsdev "local,id=hostshare,path=$HOSTSHARE_PATH,security_model=none" \
+	-device "virtio-9p-pci,fsdev=hostshare,mount_tag=hostshare,addr=0x9" \
+	-nographic
+</code>
+</pre>
+
+<h3>ssh keys</h3>
+
+Turn off root ssh password login and generate ssh keypair stored to host share:
+<pre>
+<code>
+export SSH_PORT=12345
+export HOSTSHARE_PATH=/tmp/hk-share
+sshpass -p hurdkit ssh \
+    -o StrictHostKeyChecking=no \
+    -o UserKnownHostsFile=/dev/null \
+    -o BatchMode=no \
+    -n \
+    -p "$SSH_PORT" \
+    root@localhost \
+    'settrans -c /dev/virtio-9p0 /hurd/virtio-9p --mount-tag=hostshare && \
+    settrans -c /mnt /hurd/9pfs /dev/virtio-9p0 && \
+    ssh-keygen -t ecdsa -b 384 -f /mnt/id_ecdsa -N "" && \
+    cat /mnt/id_ecdsa.pub >> /root/.ssh/authorized_keys && \
+    sed -i "s/^PermitRootLogin .*/PermitRootLogin prohibit-password/" /etc/ssh/sshd_config.d/10-local.conf && \
+    sed -i "s/^PasswordAuthentication .*/PasswordAuthentication no/" /etc/ssh/sshd_config.d/10-local.conf && \
+    syncfs -s && poweroff'
+</code>
+</pre>
+
+Accessing with new ssh key:
+<pre>
+<code>
+ssh root@localhost -p "$SSH_PORT" -i "$HOSTSHARE_PATH/id_ecdsa"
+</code>
+</pre>
+
+<h3>grub config</h3>
+Edit /boot/grub/grub.cfg in the VM; some "safe-mode" alternative boot sequences are provided.
+
+<h2>v0.0.1 Features</h2>
+focus on qemu-kvm performance
+<ul>
+<li>paravirtualization: spinlocks, virtio-{9p,blk,net,balloon}</li>
+<li>stability and performance improvements</li> 
+<li>tickless scheduling</li>
+</ul>
+
+<h2>Next Release</h2>
+big virtual machines
+<p>
+<ul>
+<li>overlayfs subhurds</li>
+<li>smp</li>
+</ul>
+</p>
+
+<p>
+For more information check out the <a href="https://github.com/hurdkit/">Hurdkit Organization</a> on github!
+</p>
+<hr/>
+<i>2026-12-23</i>
+</html>
